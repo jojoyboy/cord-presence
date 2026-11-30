@@ -1,0 +1,126 @@
+.cord-presence-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.cord-presence-status.is-hidden {
+  display: none;
+}
+
+.cord-presence-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.cord-presence-status.is-connected .cord-presence-dot {
+  background-color: var(--color-green);
+}
+
+.cord-presence-status.is-connecting .cord-presence-dot,
+.cord-presence-status.is-idle .cord-presence-dot {
+  background-color: var(--color-yellow);
+}
+
+.cord-presence-status.is-disconnected .cord-presence-dot {
+  background-color: var(--color-red);
+}
+
+.cord-presence-preview-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.cord-presence-preview-card {
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  padding: 12px 14px;
+  max-width: 380px;
+}
+
+.cord-presence-preview-header {
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.cord-presence-preview-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cord-presence-preview-asset {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-m);
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: var(--font-bold);
+  flex-shrink: 0;
+}
+
+.cord-presence-preview-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cord-presence-preview-details {
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cord-presence-preview-state,
+.cord-presence-preview-timer,
+.cord-presence-preview-empty {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.cord-presence-preview-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.cord-presence-preview-button {
+  text-align: center;
+  padding: 6px 10px;
+  border-radius: var(--radius-s);
+  background-color: var(--background-modifier-hover);
+  border: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+}
+
+.cord-presence-diagnostics {
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  background-color: var(--background-primary-alt);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

@@ -1,0 +1,10 @@
+{
+  "id": "cord-presence",
+  "name": "CordPresence",
+  "version": "1.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "Display your active vault and note as Discord Rich Presence with customizable templates, folder/tag privacy rules, and idle detection.",
+  "author": "jojoyboy",
+  "authorUrl": "https://github.com/jojoyboy",
+  "isDesktopOnly": true
+}
