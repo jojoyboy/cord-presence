@@ -1,6 +1,6 @@
 {
   "name": "cord-presence",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Display your active vault and note as Discord Rich Presence with customizable templates, folder/tag privacy rules, and idle detection.",
   "main": "main.js",
   "type": "module",
