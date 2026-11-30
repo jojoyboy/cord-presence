@@ -1,5 +1,9 @@
 # CordPresence
 
+<p align="center">
+  <img src="assets/icon.png" alt="CordPresence icon" width="128" />
+</p>
+
 Display your active vault and note as Discord Rich Presence with customizable templates, folder/tag/frontmatter privacy rules, custom RPC buttons, and idle detection.
 
 Built natively for modern Obsidian (`ES2018+` classes) with a zero-dependency Discord Local IPC client over Node's `net` module.
@@ -17,10 +21,12 @@ Built natively for modern Obsidian (`ES2018+` classes) with a zero-dependency Di
 
 ## Setup
 
-1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and create an application (its name is what appears as *"Playing <App Name>"* on Discord, e.g., `Obsidian`).
-2. Copy the **Application ID** (Client ID).
-3. *(Optional)* Under **Rich Presence -> Art Assets**, upload an icon image (for example with key `obsidian-logo`).
-4. In Obsidian, open **Settings -> CordPresence**, paste your **Discord Application Client ID**, and click **Connect now**.
+1. Install and enable **CordPresence** in **Settings -> Community plugins**.
+2. CordPresence comes preconfigured with a default Discord Application Client ID, so it connects automatically when the Discord desktop app is running.
+3. *(Optional)* If you want a custom app name or icon on your Discord profile:
+   - Create an application in the [Discord Developer Portal](https://discord.com/developers/applications).
+   - Copy its **Application ID** and paste it under **Settings -> CordPresence -> Discord Application Client ID**.
+   - Upload an icon under **Rich Presence -> Art Assets** (for example `assets/icon.png` with key `obsidian-logo`).
 
 ## Frontmatter Overrides
 

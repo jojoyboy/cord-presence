@@ -4,6 +4,7 @@ import { formatElapsedTime } from "../status-bar";
 import {
   ConnectionState,
   type CordPresenceSettings,
+  DEFAULT_CLIENT_ID,
   type IdleTimerBehavior,
   type PrivacyBehavior,
 } from "./types";
@@ -57,11 +58,11 @@ export class CordPresenceSettingsTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("Discord Application Client ID")
       .setDesc(
-        "Create an application in the Discord Developer Portal and paste its Application ID here. Changing it reconnects automatically."
+        "Uses the built-in CordPresence Discord Application ID by default. You can replace it with your own Application ID from the Discord Developer Portal."
       )
       .addText((text) =>
         text
-          .setPlaceholder("123456789012345678")
+          .setPlaceholder(DEFAULT_CLIENT_ID)
           .setValue(this.plugin.settings.clientId)
           .onChange(async (value) => {
             await this.plugin.updateClientId(value);

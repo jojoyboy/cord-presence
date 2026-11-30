@@ -59,8 +59,10 @@ export interface CordPresenceSettings {
   showNotices: boolean;
 }
 
+export const DEFAULT_CLIENT_ID = "1576894906062995546";
+
 export const DEFAULT_SETTINGS: CordPresenceSettings = {
-  clientId: "",
+  clientId: DEFAULT_CLIENT_ID,
   connectOnStart: true,
   autoReconnect: true,
   reconnectIntervalSeconds: 15,
