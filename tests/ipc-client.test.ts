@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
+
+if (typeof globalThis.window === "undefined") {
+  (globalThis as unknown as { window: typeof globalThis }).window = globalThis;
+}
+
 import {
   decodeIpcFrames,
   DiscordIpcClient,
   encodeIpcFrame,
-  filterExistingSocketPaths,
   getIpcCandidatePaths,
   IpcOpcode,
   type IpcTransportSocket,
@@ -14,14 +18,14 @@ import {
 } from "../src/discord/ipc-client.ts";
 
 class InMemoryIpcSocket extends EventEmitter implements IpcTransportSocket {
-  private readonly onWrite: (data: Buffer) => void;
+  private readonly onWrite: (data: Uint8Array) => void;
 
-  constructor(onWrite: (data: Buffer) => void) {
+  constructor(onWrite: (data: Uint8Array) => void) {
     super();
     this.onWrite = onWrite;
   }
 
-  write(data: Buffer): boolean {
+  write(data: Uint8Array): boolean {
     this.onWrite(data);
     return true;
   }
@@ -31,17 +35,24 @@ class InMemoryIpcSocket extends EventEmitter implements IpcTransportSocket {
   }
 }
 
+function concatUint8(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a, 0);
+  out.set(b, a.length);
+  return out;
+}
+
 test("encodeIpcFrame and decodeIpcFrames handle single and fragmented frames", () => {
   const frameA = encodeIpcFrame(IpcOpcode.Handshake, { v: 1, client_id: "12345" });
   const frameB = encodeIpcFrame(IpcOpcode.Frame, { cmd: "SET_ACTIVITY", nonce: "abc" });
-  const combined = Buffer.concat([frameA, frameB]);
+  const combined = concatUint8(frameA, frameB);
 
   const firstHalf = combined.subarray(0, 10);
   const res1 = decodeIpcFrames(firstHalf);
   assert.equal(res1.frames.length, 0);
   assert.equal(res1.remainder.length, 10);
 
-  const res2 = decodeIpcFrames(Buffer.concat([res1.remainder, combined.subarray(10)]));
+  const res2 = decodeIpcFrames(concatUint8(res1.remainder, combined.subarray(10)));
   assert.equal(res2.frames.length, 2);
   assert.equal(res2.remainder.length, 0);
   assert.equal(res2.frames[0].op, IpcOpcode.Handshake);
@@ -81,36 +92,25 @@ test("sanitizeDiscordButtons validates URLs, truncates labels, and caps at 2", (
   assert.equal(buttons[1].url, "http://github.com/test");
 });
 
-test("getIpcCandidatePaths and filterExistingSocketPaths work across platforms", () => {
+test("getIpcCandidatePaths generates platform-appropriate socket paths", () => {
   const winPaths = getIpcCandidatePaths("win32", {});
   assert.equal(winPaths[0], "\\\\?\\pipe\\discord-ipc-0");
   assert.equal(winPaths.length, 10);
-  assert.equal(
-    filterExistingSocketPaths(winPaths, "win32", () => false).length,
-    10
-  );
 
-  const macPaths = getIpcCandidatePaths("darwin", { TMPDIR: "/var/folders/test" });
+  const macPaths = getIpcCandidatePaths("darwin", { TMPDIR: "/var/folders/test/" });
   assert.ok(macPaths.includes("/var/folders/test/discord-ipc-0"));
   assert.ok(macPaths.includes("/tmp/discord-ipc-0"));
-
-  const filtered = filterExistingSocketPaths(
-    macPaths,
-    "darwin",
-    (target) => target === "/tmp/discord-ipc-0"
-  );
-  assert.deepEqual(filtered, ["/tmp/discord-ipc-0"]);
 });
 
 test("DiscordIpcClient completes handshake, buttons, diagnostics, PING/PONG, and CLEAR_ACTIVITY", async () => {
   const receivedFrames: Array<{ op: IpcOpcode; payload: Record<string, unknown> }> = [];
-  let serverBuf = Buffer.alloc(0);
+  let serverBuf = new Uint8Array(0);
 
   const client = new DiscordIpcClient({
     socketPaths: ["mock-ipc-0"],
     createConnection: () => {
       const sock = new InMemoryIpcSocket((chunk) => {
-        serverBuf = Buffer.concat([serverBuf, chunk]);
+        serverBuf = concatUint8(serverBuf, chunk);
         const { frames, remainder } = decodeIpcFrames(serverBuf);
         serverBuf = remainder;
 

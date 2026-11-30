@@ -18,7 +18,7 @@ export class StatusBar {
   private readonly containerEl: HTMLElement;
   private readonly dotEl: HTMLSpanElement;
   private readonly labelEl: HTMLSpanElement;
-  private hideTimer: ReturnType<typeof setTimeout> | null = null;
+  private hideTimer: number | null = null;
   private state: ConnectionState = ConnectionState.Disconnected;
   private isIdle = false;
   private collapsed = false;
@@ -74,7 +74,7 @@ export class StatusBar {
         this.containerEl.setAttr("aria-label", "CordPresence: Click to disconnect from Discord");
 
         if (options.autoHide) {
-          this.hideTimer = setTimeout(() => {
+          this.hideTimer = window.setTimeout(() => {
             if (this.state === ConnectionState.Connected) {
               this.collapsed = true;
               this.labelEl.setText(this.isIdle ? "Idle" : "");
@@ -130,7 +130,7 @@ export class StatusBar {
 
   private clearHideTimer(): void {
     if (this.hideTimer !== null) {
-      clearTimeout(this.hideTimer);
+      window.clearTimeout(this.hideTimer);
       this.hideTimer = null;
     }
   }

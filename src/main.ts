@@ -51,9 +51,9 @@ export default class CordPresencePlugin extends Plugin {
   private idleStartMs = Date.now();
   private lastActivityMs = Date.now();
   private isIdle = false;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private presenceDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  private clientIdDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectTimer: number | null = null;
+  private presenceDebounceTimer: number | null = null;
+  private clientIdDebounceTimer: number | null = null;
   private lastSentActivityJson: string | null = null;
   private manualDisconnect = false;
 
@@ -240,7 +240,7 @@ export default class CordPresencePlugin extends Plugin {
     }
 
     if (this.clientIdDebounceTimer !== null) {
-      clearTimeout(this.clientIdDebounceTimer);
+      window.clearTimeout(this.clientIdDebounceTimer);
       this.clientIdDebounceTimer = null;
     }
 
@@ -255,7 +255,7 @@ export default class CordPresencePlugin extends Plugin {
       this.connectedClientId !== nextId &&
       (this.connectionState !== ConnectionState.Disconnected || this.settings.connectOnStart)
     ) {
-      this.clientIdDebounceTimer = setTimeout(() => {
+      this.clientIdDebounceTimer = window.setTimeout(() => {
         this.clientIdDebounceTimer = null;
         void this.connect({ manual: false });
       }, CLIENT_ID_RECONNECT_DEBOUNCE_MS);
@@ -379,7 +379,7 @@ export default class CordPresencePlugin extends Plugin {
 
   public schedulePresenceRefresh(delayMs: number = PRESENCE_DEBOUNCE_MS): void {
     this.clearPresenceDebounceTimer();
-    this.presenceDebounceTimer = setTimeout(() => {
+    this.presenceDebounceTimer = window.setTimeout(() => {
       this.presenceDebounceTimer = null;
       void this.refreshPresence();
     }, delayMs);
@@ -485,9 +485,7 @@ export default class CordPresencePlugin extends Plugin {
 
     const cache = this.app.metadataCache.getFileCache(file);
     const tags = cache ? getAllTags(cache) ?? [] : [];
-    const overrides = extractFrontmatterOverrides(
-      cache?.frontmatter as Record<string, unknown> | undefined
-    );
+    const overrides = extractFrontmatterOverrides(cache?.frontmatter);
 
     const activeMarkdownView =
       activeView instanceof MarkdownView && activeView.file?.path === file.path
@@ -603,7 +601,7 @@ export default class CordPresencePlugin extends Plugin {
   private scheduleReconnect(): void {
     this.clearReconnectTimer();
     const delayMs = Math.max(5, this.settings.reconnectIntervalSeconds) * 1000;
-    this.reconnectTimer = setTimeout(() => {
+    this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
       if (!this.manualDisconnect && this.connectionState === ConnectionState.Disconnected) {
         void this.connect({ manual: false });
@@ -613,14 +611,14 @@ export default class CordPresencePlugin extends Plugin {
 
   private clearReconnectTimer(): void {
     if (this.reconnectTimer !== null) {
-      clearTimeout(this.reconnectTimer);
+      window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
   }
 
   private clearPresenceDebounceTimer(): void {
     if (this.presenceDebounceTimer !== null) {
-      clearTimeout(this.presenceDebounceTimer);
+      window.clearTimeout(this.presenceDebounceTimer);
       this.presenceDebounceTimer = null;
     }
   }
@@ -629,7 +627,7 @@ export default class CordPresencePlugin extends Plugin {
     this.clearReconnectTimer();
     this.clearPresenceDebounceTimer();
     if (this.clientIdDebounceTimer !== null) {
-      clearTimeout(this.clientIdDebounceTimer);
+      window.clearTimeout(this.clientIdDebounceTimer);
       this.clientIdDebounceTimer = null;
     }
   }

@@ -1,7 +1,4 @@
-import { randomUUID } from "node:crypto";
-import * as fs from "node:fs";
-import * as net from "node:net";
-import * as path from "node:path";
+import { createConnection } from "node:net";
 
 export const IpcOpcode = {
   Handshake: 0,
@@ -49,29 +46,68 @@ export interface IpcDiagnostics {
   lastError: string | null;
 }
 
+export interface RuntimeProcessInfo {
+  platform?: string;
+  pid?: number;
+  env?: Record<string, string | undefined>;
+}
+
 interface PendingRequest {
   resolve: (value: unknown) => void;
   reject: (reason: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
+  timer: number;
 }
 
 const MAX_FRAME_BYTES = 16 * 1024 * 1024;
-const DEFAULT_CONNECT_TIMEOUT_MS = 3000;
+const DEFAULT_CONNECT_TIMEOUT_MS = 1500;
 const DEFAULT_RPC_TIMEOUT_MS = 5000;
 const DISCORD_MAX_TEXT_LEN = 128;
 const DISCORD_MAX_BUTTON_LABEL_LEN = 32;
 const DISCORD_MAX_BUTTONS = 2;
 
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder("utf-8");
+
+function getRuntimeProcess(): RuntimeProcessInfo {
+  const win = window as unknown as { process?: RuntimeProcessInfo };
+  return win.process ?? {};
+}
+
+function joinPath(dir: string, ...parts: string[]): string {
+  let result = dir.replace(/\/+$/, "");
+  for (const part of parts) {
+    const clean = part.replace(/^\/+/, "").replace(/\/+$/, "");
+    if (clean.length > 0) {
+      result = result.length > 0 ? `${result}/${clean}` : clean;
+    }
+  }
+  return result;
+}
+
+function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
+  if (a.length === 0) {
+    return b;
+  }
+  if (b.length === 0) {
+    return a;
+  }
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a, 0);
+  out.set(b, a.length);
+  return out;
+}
+
 /**
  * Encodes an IPC opcode and JSON-serializable payload into Discord's binary frame format.
  */
-export function encodeIpcFrame(op: IpcOpcode, payload: unknown): Buffer {
+export function encodeIpcFrame(op: IpcOpcode, payload: unknown): Uint8Array {
   const json = JSON.stringify(payload);
-  const body = Buffer.from(json, "utf8");
-  const frame = Buffer.allocUnsafe(8 + body.length);
-  frame.writeUInt32LE(op, 0);
-  frame.writeUInt32LE(body.length, 4);
-  body.copy(frame, 8);
+  const body = textEncoder.encode(json);
+  const frame = new Uint8Array(8 + body.length);
+  const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+  view.setUint32(0, op, true);
+  view.setUint32(4, body.length, true);
+  frame.set(body, 8);
   return frame;
 }
 
@@ -79,16 +115,17 @@ export function encodeIpcFrame(op: IpcOpcode, payload: unknown): Buffer {
  * Consumes as many complete IPC frames as possible from `buffer`,
  * returning parsed frames and any trailing incomplete bytes.
  */
-export function decodeIpcFrames(buffer: Buffer): {
+export function decodeIpcFrames(buffer: Uint8Array): {
   frames: IpcFrame[];
-  remainder: Buffer;
+  remainder: Uint8Array;
 } {
   const frames: IpcFrame[] = [];
+  const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   let offset = 0;
 
   while (offset + 8 <= buffer.length) {
-    const op = buffer.readUInt32LE(offset) as IpcOpcode;
-    const length = buffer.readUInt32LE(offset + 4);
+    const op = view.getUint32(offset, true) as IpcOpcode;
+    const length = view.getUint32(offset + 4, true);
 
     if (length > MAX_FRAME_BYTES) {
       throw new Error(`Discord IPC frame exceeded maximum size (${length} bytes)`);
@@ -98,15 +135,15 @@ export function decodeIpcFrames(buffer: Buffer): {
       break;
     }
 
-    const rawBody = buffer.subarray(offset + 8, offset + 8 + length).toString("utf8");
-    const payload = rawBody.length > 0 ? JSON.parse(rawBody) : null;
+    const rawBody = textDecoder.decode(buffer.subarray(offset + 8, offset + 8 + length));
+    const payload: unknown = rawBody.length > 0 ? (JSON.parse(rawBody) as unknown) : null;
     frames.push({ op, payload });
     offset += 8 + length;
   }
 
   return {
     frames,
-    remainder: offset === buffer.length ? Buffer.alloc(0) : buffer.subarray(offset),
+    remainder: offset === buffer.length ? new Uint8Array(0) : buffer.subarray(offset),
   };
 }
 
@@ -181,8 +218,8 @@ export function sanitizeDiscordButtons(
  * Returns candidate Discord IPC socket/pipe paths for the current operating system.
  */
 export function getIpcCandidatePaths(
-  platform: NodeJS.Platform = process.platform,
-  env: NodeJS.ProcessEnv = process.env
+  platform: string = getRuntimeProcess().platform ?? "linux",
+  env: Record<string, string | undefined> = getRuntimeProcess().env ?? {}
 ): string[] {
   const candidates: string[] = [];
 
@@ -213,8 +250,8 @@ export function getIpcCandidatePaths(
   for (let id = 0; id < 10; id++) {
     for (const dir of uniqueDirs) {
       for (const sub of subdirs) {
-        const targetDir = sub ? path.join(dir, sub) : dir;
-        candidates.push(path.join(targetDir, `discord-ipc-${id}`));
+        const targetDir = sub ? joinPath(dir, sub) : dir;
+        candidates.push(joinPath(targetDir, `discord-ipc-${id}`));
       }
     }
   }
@@ -222,32 +259,12 @@ export function getIpcCandidatePaths(
   return Array.from(new Set(candidates));
 }
 
-/**
- * Filters Unix socket paths to those currently present on disk, avoiding sequential timeouts.
- */
-export function filterExistingSocketPaths(
-  candidates: string[],
-  platform: NodeJS.Platform = process.platform,
-  existsFn: (targetPath: string) => boolean = fs.existsSync
-): string[] {
-  if (platform === "win32") {
-    return candidates;
-  }
-  return candidates.filter((candidate) => {
-    try {
-      return existsFn(candidate);
-    } catch {
-      return false;
-    }
-  });
-}
-
 export interface IpcTransportSocket {
   on(event: string, listener: (...args: unknown[]) => void): unknown;
   once(event: string, listener: (...args: unknown[]) => void): unknown;
   removeListener(event: string, listener: (...args: unknown[]) => void): unknown;
   removeAllListeners(): unknown;
-  write(data: Buffer): boolean;
+  write(data: Uint8Array): boolean;
   destroy(): unknown;
 }
 
@@ -265,7 +282,7 @@ export interface DiscordIpcClientOptions {
  */
 export class DiscordIpcClient {
   private socket: IpcTransportSocket | null = null;
-  private buffer: Buffer = Buffer.alloc(0);
+  private buffer: Uint8Array = new Uint8Array(0);
   private pending = new Map<string, PendingRequest>();
   private connected = false;
   private destroyed = false;
@@ -303,11 +320,7 @@ export class DiscordIpcClient {
       throw error;
     }
 
-    const rawCandidates = this.options.socketPaths ?? getIpcCandidatePaths();
-    const candidates = this.options.createConnection
-      ? rawCandidates
-      : filterExistingSocketPaths(rawCandidates);
-
+    const candidates = this.options.socketPaths ?? getIpcCandidatePaths();
     if (candidates.length === 0) {
       const error = new Error("No active Discord IPC socket found (is Discord running?)");
       this.lastError = error.message;
@@ -345,7 +358,7 @@ export class DiscordIpcClient {
     }
 
     const args: Record<string, unknown> = {
-      pid: process.pid,
+      pid: getRuntimeProcess().pid ?? 0,
     };
 
     if (activity) {
@@ -387,50 +400,52 @@ export class DiscordIpcClient {
   private async connectAndHandshake(socketPath: string, clientId: string): Promise<void> {
     const timeoutMs = this.options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
     const connectFn =
-      this.options.createConnection ?? ((targetPath: string) => net.createConnection(targetPath));
+      this.options.createConnection ?? ((targetPath: string) => createConnection(targetPath));
 
     const socket = await new Promise<IpcTransportSocket>((resolve, reject) => {
       const sock = connectFn(socketPath);
-      const timer = setTimeout(() => {
+      const timer = window.setTimeout(() => {
         sock.destroy();
         reject(new Error(`Timed out connecting to ${socketPath}`));
       }, timeoutMs);
 
       const onError = (err: unknown) => {
-        clearTimeout(timer);
+        window.clearTimeout(timer);
         sock.destroy();
         reject(err instanceof Error ? err : new Error(String(err)));
       };
 
       sock.once("error", onError);
       sock.once("connect", () => {
-        clearTimeout(timer);
+        window.clearTimeout(timer);
         sock.removeListener("error", onError);
         resolve(sock);
       });
     });
 
     this.socket = socket;
-    this.buffer = Buffer.alloc(0);
+    this.buffer = new Uint8Array(0);
 
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const timer = window.setTimeout(() => {
         reject(new Error("Timed out waiting for Discord IPC READY handshake"));
       }, timeoutMs);
 
       const onReady = () => {
-        clearTimeout(timer);
+        window.clearTimeout(timer);
         this.connected = true;
         resolve();
       };
 
       const onEarlyError = (err: Error) => {
-        clearTimeout(timer);
+        window.clearTimeout(timer);
         reject(err);
       };
 
       socket.on("data", (chunk: unknown) => {
-        this.handleData(chunk as Buffer, onReady, onEarlyError);
+        if (chunk instanceof Uint8Array) {
+          this.handleData(chunk, onReady, onEarlyError);
+        }
       });
 
       socket.on("error", (err: unknown) => {
@@ -461,12 +476,12 @@ export class DiscordIpcClient {
   }
 
   private handleData(
-    chunk: Buffer,
+    chunk: Uint8Array,
     onReady: () => void,
     onEarlyError: (err: Error) => void
   ): void {
     try {
-      this.buffer = Buffer.concat([this.buffer, chunk]);
+      this.buffer = concatBytes(this.buffer, chunk);
       const { frames, remainder } = decodeIpcFrames(this.buffer);
       this.buffer = remainder;
 
@@ -510,7 +525,7 @@ export class DiscordIpcClient {
         if (msg.nonce && this.pending.has(msg.nonce)) {
           const entry = this.pending.get(msg.nonce)!;
           this.pending.delete(msg.nonce);
-          clearTimeout(entry.timer);
+          window.clearTimeout(entry.timer);
 
           if (msg.evt === "ERROR") {
             const err = new Error(
@@ -541,10 +556,10 @@ export class DiscordIpcClient {
         return;
       }
 
-      const nonce = randomUUID();
+      const nonce = window.crypto.randomUUID();
       const timeoutMs = this.options.rpcTimeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
 
-      const timer = setTimeout(() => {
+      const timer = window.setTimeout(() => {
         this.pending.delete(nonce);
         const err = new Error(`Discord RPC request "${cmd}" timed out`);
         this.lastError = err.message;
@@ -558,7 +573,7 @@ export class DiscordIpcClient {
 
   private rejectAllPending(error: Error): void {
     for (const [nonce, entry] of this.pending.entries()) {
-      clearTimeout(entry.timer);
+      window.clearTimeout(entry.timer);
       entry.reject(error);
       this.pending.delete(nonce);
     }
@@ -570,6 +585,6 @@ export class DiscordIpcClient {
       this.socket.destroy();
       this.socket = null;
     }
-    this.buffer = Buffer.alloc(0);
+    this.buffer = new Uint8Array(0);
   }
 }
